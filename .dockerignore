@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-ssr
+.vite-react-ssg-temp
+.git
+.gitignore
+*.local
+*.log
+.DS_Store

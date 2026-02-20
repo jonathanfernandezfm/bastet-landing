@@ -1,7 +1,18 @@
 {
   "permissions": {
     "allow": [
-      "WebFetch(domain:bastetfigures.gumroad.com)"
+      "WebFetch(domain:bastetfigures.gumroad.com)",
+      "Bash(npm info:*)",
+      "Bash(node -e \"const d=require\\(''fs''\\).readFileSync\\(''/dev/stdin'',''utf8''\\); const v=JSON.parse\\(d\\); console.log\\(''Latest versions:'', v.slice\\(-5\\).join\\('', ''\\)\\)\")",
+      "Bash(pnpm info:*)",
+      "Bash(node -e:*)",
+      "Bash(pnpm build:*)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:billyle.dev)",
+      "WebFetch(domain:crockettford.dev)",
+      "Bash(pnpm:*)",
+      "Bash(node --version:*)",
+      "Bash(docker build:*)"
     ]
   }
 }

@@ -237,50 +237,117 @@ function LightRays() {
 }
 
 /* --- Column --- */
-function Column({ side }: { side: 'left' | 'right' }) {
+function Column({ side, isDark }: { side: 'left' | 'right'; isDark: boolean }) {
   const isLeft = side === 'left';
+
+  // Colour tokens that shift with theme
+  const gold      = isDark ? 'rgba(234,179,8,'  : 'rgba(161,98,7,';
+  const highlight = isDark ? 'rgba(254,249,195,' : 'rgba(253,230,138,';
+  const shadow    = isDark ? 'rgba(113,63,18,'   : 'rgba(92,50,10,';
+
+  // Shaft: simulate a round cylinder with a 5-stop gradient
+  // left column: light comes from the left, right column: from the right
+  const shaftGradient = isLeft
+    ? `linear-gradient(90deg,
+        ${highlight}0.55) 0%,
+        ${gold}0.45) 18%,
+        ${gold}0.28) 42%,
+        ${shadow}0.18) 72%,
+        ${shadow}0.05) 100%)`
+    : `linear-gradient(270deg,
+        ${highlight}0.55) 0%,
+        ${gold}0.45) 18%,
+        ${gold}0.28) 42%,
+        ${shadow}0.18) 72%,
+        ${shadow}0.05) 100%)`;
+
+  // Fade the whole column out toward the inner edge so it doesn't cut into content
+  const fadeGradient = isLeft
+    ? `linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 100%)`
+    : `linear-gradient(270deg, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 100%)`;
+
+  // Fluting: 5 lines, brighter in the centre of the shaft, dimmer toward edges
+  const flutes = [
+    { pos: 12, opacity: 0.18 },
+    { pos: 28, opacity: 0.30 },
+    { pos: 48, opacity: 0.40 },
+    { pos: 67, opacity: 0.28 },
+    { pos: 82, opacity: 0.16 },
+  ];
+
   return (
     <div
-      className={`absolute top-0 bottom-0 ${isLeft ? 'left-0' : 'right-0'} w-16 sm:w-24 md:w-32 lg:w-40 pointer-events-none hidden md:block`}
+      className={`absolute top-0 bottom-0 ${isLeft ? 'left-0' : 'right-0'} w-20 sm:w-28 md:w-36 lg:w-44 pointer-events-none hidden md:block`}
+      style={{ maskImage: fadeGradient, WebkitMaskImage: fadeGradient }}
       aria-hidden="true"
     >
-      {/* Main column shaft */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background: `linear-gradient(${isLeft ? '90deg' : '270deg'},
-            rgba(161,98,7,0.5) 0%,
-            rgba(202,138,4,0.3) 30%,
-            rgba(234,179,8,0.15) 60%,
-            transparent 100%)`,
-        }}
-      />
-      {/* Column fluting lines */}
-      {[...Array(4)].map((_, i) => (
+      {/* Cylinder shaft */}
+      <div className="absolute inset-0" style={{ background: shaftGradient }} />
+
+      {/* Fluting grooves */}
+      {flutes.map(({ pos, opacity }, i) => (
         <div
           key={i}
-          className="absolute top-0 bottom-0"
+          className="absolute top-12 bottom-10"
           style={{
-            [isLeft ? 'left' : 'right']: `${20 + i * 18}%`,
+            [isLeft ? 'left' : 'right']: `${pos}%`,
             width: 1,
-            background: `linear-gradient(180deg, rgba(234,179,8,0.3) 0%, rgba(234,179,8,0.1) 50%, rgba(234,179,8,0.3) 100%)`,
+            background: `linear-gradient(180deg,
+              transparent 0%,
+              ${gold}${opacity}) 8%,
+              ${gold}${opacity}) 92%,
+              transparent 100%)`,
           }}
         />
       ))}
-      {/* Capital (top decoration) */}
+
+      {/* Capital — abacus slab */}
       <div
-        className="absolute top-0 w-full h-12"
+        className="absolute top-0 w-full"
         style={{
-          background: `linear-gradient(180deg, rgba(234,179,8,0.4) 0%, transparent 100%)`,
-          borderBottom: '2px solid rgba(234,179,8,0.2)',
+          height: 6,
+          background: `linear-gradient(${isLeft ? '90deg' : '270deg'}, ${highlight}0.7) 0%, ${gold}0.4) 60%, transparent 100%)`,
         }}
       />
-      {/* Base (bottom decoration) */}
+      {/* Capital — echinus (curved widening below slab) */}
       <div
-        className="absolute bottom-0 w-full h-8"
+        className="absolute w-full"
         style={{
-          background: `linear-gradient(0deg, rgba(234,179,8,0.3) 0%, transparent 100%)`,
-          borderTop: '2px solid rgba(234,179,8,0.15)',
+          top: 6,
+          height: 40,
+          background: `linear-gradient(180deg,
+            ${gold}0.35) 0%,
+            ${gold}0.20) 60%,
+            transparent 100%)`,
+          clipPath: isLeft
+            ? 'polygon(0 0, 90% 0, 100% 100%, 0 100%)'
+            : 'polygon(10% 0, 100% 0, 100% 100%, 0 100%)',
+        }}
+      />
+      {/* Capital — neck ring */}
+      <div
+        className="absolute w-full"
+        style={{
+          top: 44,
+          height: 2,
+          background: `linear-gradient(${isLeft ? '90deg' : '270deg'}, ${gold}0.5) 0%, transparent 100%)`,
+        }}
+      />
+
+      {/* Base — torus (rounded moulding) */}
+      <div
+        className="absolute bottom-6 w-full"
+        style={{
+          height: 2,
+          background: `linear-gradient(${isLeft ? '90deg' : '270deg'}, ${gold}0.45) 0%, transparent 100%)`,
+        }}
+      />
+      {/* Base — plinth slab */}
+      <div
+        className="absolute bottom-0 w-full"
+        style={{
+          height: 6,
+          background: `linear-gradient(${isLeft ? '90deg' : '270deg'}, ${highlight}0.5) 0%, ${gold}0.3) 60%, transparent 100%)`,
         }}
       />
     </div>
@@ -542,7 +609,7 @@ function PricingTier({
   highlighted?: boolean;
   isDark: boolean;
   delay: number;
-  icon: string;
+  icon: string; // path to image in /public
 }) {
   const { ref, inView } = useInView(0.15);
   const [hovered, setHovered] = useState(false);
@@ -609,7 +676,9 @@ function PricingTier({
         />
 
         {/* Icon */}
-        <div className="text-4xl text-center mb-3 select-none">{icon}</div>
+        <div className="flex justify-center mb-3">
+          <img src={icon} alt="" className="w-16 h-16 object-contain" draggable={false} />
+        </div>
 
         {/* Tier name */}
         <h3
@@ -1172,8 +1241,8 @@ export default function Design1() {
           <LightRays />
 
           {/* Columns */}
-          <Column side="left" />
-          <Column side="right" />
+          <Column side="left" isDark={isDark} />
+          <Column side="right" isDark={isDark} />
 
           {/* Golden particles */}
           <GoldenParticles count={35} />
@@ -1223,46 +1292,22 @@ export default function Design1() {
                 transform: mounted ? 'translateY(0) scale(1)' : 'translateY(30px) scale(0.95)',
                 transition: 'opacity 1s ease-out 0.4s, transform 1s ease-out 0.4s',
                 display: 'inline-block',
-                position: 'relative',
               }}
             >
-              {/* Dark gradient layer */}
               <h1
                 className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl tracking-[0.15em] uppercase leading-none"
                 style={{
                   display: 'inline-block',
-                  background: 'linear-gradient(135deg, #fef9c3 0%, #facc15 30%, #a16207 80%, #713f12 100%)',
+                  background: isDark
+                    ? 'linear-gradient(135deg, #fef9c3 0%, #facc15 30%, #a16207 80%, #713f12 100%)'
+                    : 'linear-gradient(135deg, #713f12 0%, #a16207 30%, #ca8a04 60%, #eab308 100%)',
                   WebkitBackgroundClip: 'text',
                   backgroundClip: 'text',
                   WebkitTextFillColor: 'transparent',
                   color: 'transparent',
                   textShadow: 'none',
-                  opacity: isDark ? 1 : 0,
-                  transition: 'opacity 0.4s ease',
+                  transition: 'background 0.4s ease',
                 }}
-                aria-hidden={!isDark}
-              >
-                Bastet
-                <br />
-                Figures
-              </h1>
-              {/* Light gradient layer — stacked absolutely */}
-              <h1
-                className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl tracking-[0.15em] uppercase leading-none"
-                style={{
-                  display: 'inline-block',
-                  position: 'absolute',
-                  inset: 0,
-                  background: 'linear-gradient(135deg, #713f12 0%, #a16207 30%, #ca8a04 60%, #eab308 100%)',
-                  WebkitBackgroundClip: 'text',
-                  backgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  color: 'transparent',
-                  textShadow: 'none',
-                  opacity: isDark ? 0 : 1,
-                  transition: 'opacity 0.4s ease',
-                }}
-                aria-hidden={isDark}
               >
                 Bastet
                 <br />
@@ -1293,12 +1338,17 @@ export default function Design1() {
               }}
             />
 
-            {/* CTA Button */}
+            {/* CTA Buttons */}
             <div
               style={{
                 opacity: mounted ? 1 : 0,
                 transform: mounted ? 'translateY(0)' : 'translateY(20px)',
                 transition: 'all 0.8s ease-out 1s',
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '1rem',
+                justifyContent: 'center',
+                alignItems: 'center',
               }}
             >
               <a
@@ -1312,6 +1362,33 @@ export default function Design1() {
                 }}
               >
                 Enter the Temple
+              </a>
+              <a
+                href="https://www.patreon.com/bastet"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block relative font-display text-sm sm:text-base tracking-[0.3em] uppercase px-10 py-4 rounded-lg no-underline transition-all duration-300"
+                style={{
+                  background: 'transparent',
+                  color: isDark ? '#facc15' : '#a16207',
+                  border: `1.5px solid ${isDark ? 'rgba(234,179,8,0.5)' : 'rgba(161,98,7,0.5)'}`,
+                }}
+                onMouseEnter={e => {
+                  (e.currentTarget as HTMLAnchorElement).style.background = isDark
+                    ? 'rgba(234,179,8,0.1)'
+                    : 'rgba(161,98,7,0.08)';
+                  (e.currentTarget as HTMLAnchorElement).style.borderColor = isDark
+                    ? 'rgba(234,179,8,0.8)'
+                    : 'rgba(161,98,7,0.8)';
+                }}
+                onMouseLeave={e => {
+                  (e.currentTarget as HTMLAnchorElement).style.background = 'transparent';
+                  (e.currentTarget as HTMLAnchorElement).style.borderColor = isDark
+                    ? 'rgba(234,179,8,0.5)'
+                    : 'rgba(161,98,7,0.5)';
+                }}
+              >
+                Join on Patreon
               </a>
             </div>
 
@@ -1417,6 +1494,48 @@ export default function Design1() {
           )}
         </Section>
 
+        {/* ═══════════════ STORE BANNER ═══════════════ */}
+        <div
+          className="py-5 px-4 mb-20"
+          style={{
+            borderTop: `1px solid ${isDark ? 'rgba(234,179,8,0.08)' : 'rgba(161,98,7,0.07)'}`,
+            borderBottom: `1px solid ${isDark ? 'rgba(234,179,8,0.08)' : 'rgba(161,98,7,0.07)'}`,
+            background: isDark
+              ? 'linear-gradient(90deg, transparent 0%, rgba(234,179,8,0.03) 50%, transparent 100%)'
+              : 'linear-gradient(90deg, transparent 0%, rgba(161,98,7,0.03) 50%, transparent 100%)',
+          }}
+        >
+          <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+            <span
+              className="font-body text-xs tracking-[0.2em] uppercase shrink-0"
+              style={{ color: subColor }}
+            >
+              Also available on
+            </span>
+            {[
+              { label: 'Gumroad', href: 'https://bastetfigures.gumroad.com' },
+              { label: 'Cults3D', href: 'https://cults3d.com/en/users/BastetFigures/creations' },
+              { label: 'MyMiniFactory', href: 'https://www.myminifactory.com/users/bastetfigures?show=tribe' },
+              { label: 'CGTrader', href: 'https://www.cgtrader.com/bastetfigures' },
+            ].map(({ label, href }, i, arr) => (
+              <span key={label} className="flex items-center gap-6">
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-body text-sm tracking-wider no-underline transition-colors duration-200"
+                  style={{ color: headingColor }}
+                >
+                  {label}
+                </a>
+                {i < arr.length - 1 && (
+                  <span style={{ color: subColor }}>·</span>
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+
         {/* ═══════════════ PRICING TIERS ═══════════════ */}
         <Divider isDark={isDark} />
         <Section className="py-16 md:py-24 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto" id="pricing">
@@ -1442,7 +1561,7 @@ export default function Design1() {
             <PricingTier
               name="Sacred Feline"
               price="€9"
-              icon="&#128008;"
+              icon="/sacred_feline.webp"
               features={[
                 '6 Premium models Welcome Pack (rotative)',
                 '3 high-quality models monthly + extras',
@@ -1459,7 +1578,7 @@ export default function Design1() {
             <PricingTier
               name="Eye of Bastet"
               price="€12"
-              icon="&#128065;"
+              icon="/eye_of_bastet.webp"
               highlighted
               features={[
                 'Everything in Sacred Feline, plus:',
@@ -1539,7 +1658,7 @@ export default function Design1() {
                   }}
                 >
                   <div className="font-display text-lg tracking-wider uppercase" style={{ color: headingColor }}>
-                    {monthItems.length} {monthItems.length === 1 ? 'Model' : 'Models'} in {PREV_MONTH}
+                    {monthItems.length} {monthItems.length === 1 ? 'Model' : 'Models'} in {PREV_MONTH} + 1 Collaboration
                   </div>
                   <div className="font-body text-sm mt-1" style={{ color: subColor }}>
                     All pre-supported and ready to print
@@ -1646,7 +1765,7 @@ export default function Design1() {
           }}
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-8 md:gap-12">
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-8 md:gap-12">
               {/* Brand column */}
               <div className="md:col-span-1">
                 <div
@@ -1681,6 +1800,39 @@ export default function Design1() {
                         style={{ color: subColor }}
                       >
                         {link}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Stores column */}
+              <div>
+                <h4
+                  className="font-display text-sm tracking-[0.2em] uppercase mb-4"
+                  style={{ color: headingColor }}
+                >
+                  Stores
+                </h4>
+                <ul className="space-y-2">
+                  {[
+                    { label: 'Gumroad', href: 'https://bastetfigures.gumroad.com' },
+                    { label: 'Cults3D', href: 'https://cults3d.com/en/users/BastetFigures/creations' },
+                    { label: 'MyMiniFactory', href: 'https://www.myminifactory.com/users/bastetfigures?show=tribe' },
+                    { label: 'CGTrader', href: 'https://www.cgtrader.com/bastetfigures' },
+                  ].map(({ label, href }) => (
+                    <li key={label}>
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-body text-sm transition-colors duration-200 no-underline inline-flex items-center gap-1"
+                        style={{ color: subColor }}
+                      >
+                        {label}
+                        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true" style={{ opacity: 0.5 }}>
+                          <path d="M2 8L8 2M8 2H4M8 2V6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
                       </a>
                     </li>
                   ))}
