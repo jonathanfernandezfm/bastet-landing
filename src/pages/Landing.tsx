@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useDarkMode } from '../hooks/useDarkMode';
-import { Link } from 'react-router-dom';
 
 /* ──────────────────────────────────────────────
    KEYFRAME STYLES (injected once via <style>)
@@ -60,6 +59,26 @@ const keyframes = `
 `;
 
 /* ──────────────────────────────────────────────
+   TYPES
+   ────────────────────────────────────────────── */
+
+interface GumroadProduct {
+  name: string;
+  thumbnail_url: string | null;
+  price_cents: number;
+  currency_code: string;
+  url: string;
+  permalink: string;
+  description: string;
+  term: string; // extracted from description, e.g. "January"
+}
+
+function extractTerm(description: string): string {
+  const match = description.match(/part of (\w+) Term/i);
+  return match ? match[1] : 'Unknown';
+}
+
+/* ──────────────────────────────────────────────
    HOOKS
    ────────────────────────────────────────────── */
 
@@ -89,21 +108,90 @@ function useInView(threshold = 0.15) {
   return { ref, inView };
 }
 
+const GUMROAD_URL =
+  'https://bastetfigures.gumroad.com/products/search?sort=newest&user_id=2160535053862&section_id=tCou3vtQ4lrZgQ6TWdttKw%3D%3D&&min_price=16&max_price=20';
+const CORS_PROXY = 'https://corsproxy.io/?url=';
+
+type RawProduct = Omit<GumroadProduct, 'term'>;
+
+function annotate(raw: RawProduct[]): GumroadProduct[] {
+  return raw.map((p) => ({ ...p, term: extractTerm(p.description) }));
+}
+
+function useGumroadProducts() {
+  const [products, setProducts] = useState<GumroadProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function fetchProducts() {
+      setLoading(true);
+      setError(false);
+
+      // Attempt 1: direct fetch
+      try {
+        const res = await fetch(GUMROAD_URL);
+        if (!res.ok) throw new Error('Direct fetch failed');
+        const json = await res.json() as { products?: RawProduct[] };
+        if (!cancelled) {
+          setProducts(annotate(json.products ?? []));
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Fall through to CORS proxy
+      }
+
+      // Attempt 2: CORS proxy fallback
+      try {
+        const proxied = await fetch(CORS_PROXY + encodeURIComponent(GUMROAD_URL));
+        if (!proxied.ok) throw new Error('Proxy fetch failed');
+        const json = await proxied.json() as { products?: RawProduct[] };
+        if (!cancelled) {
+          setProducts(annotate(json.products ?? []));
+          setLoading(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setError(true);
+          setLoading(false);
+        }
+      }
+    }
+
+    void fetchProducts();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Group all products by term month
+  const byTerm = products.reduce<Record<string, GumroadProduct[]>>((acc, p) => {
+    (acc[p.term] ??= []).push(p);
+    return acc;
+  }, {});
+
+  // The 9 most-recent for the featured gallery
+  const featured = products.slice(-9);
+
+  return { products: featured, byTerm, loading, error };
+}
+
 /* ──────────────────────────────────────────────
    SUB-COMPONENTS
    ────────────────────────────────────────────── */
 
 /* --- Golden Particles --- */
+const PARTICLE_DATA = Array.from({ length: 35 }, (_, i) => ({
+  id: i,
+  left: (i * 97 + 13) % 100,          // deterministic spread
+  delay: (i * 1.7) % 6,
+  duration: 3 + (i * 0.4) % 4,
+  size: 2 + (i * 0.3) % 4,
+}));
+
 function GoldenParticles({ count = 30 }: { count?: number }) {
-  const particles = useRef(
-    Array.from({ length: count }, (_, i) => ({
-      id: i,
-      left: Math.random() * 100,
-      delay: Math.random() * 6,
-      duration: 3 + Math.random() * 4,
-      size: 2 + Math.random() * 4,
-    }))
-  ).current;
+  const particles = PARTICLE_DATA.slice(0, count);
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
@@ -258,60 +346,76 @@ function SculptCard({
   gradient,
   isDark,
   delay,
+  imageUrl,
+  href,
+  term,
 }: {
   title: string;
   subtitle: string;
   gradient: string;
   isDark: boolean;
   delay: number;
+  imageUrl?: string;
+  href?: string;
+  term?: string;
 }) {
   const { ref, inView } = useInView(0.15);
   const [hovered, setHovered] = useState(false);
 
-  return (
+  const cardContent = (
     <div
-      ref={ref}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      className="relative group cursor-pointer"
+      className="relative rounded-lg overflow-hidden border-2 transition-all duration-500"
       style={{
-        opacity: inView ? 1 : 0,
-        transform: inView ? 'translateY(0)' : 'translateY(30px)',
-        transition: `opacity 0.6s ease-out ${delay}s, transform 0.6s ease-out ${delay}s`,
+        borderColor: hovered
+          ? 'rgba(234,179,8,0.8)'
+          : isDark
+            ? 'rgba(234,179,8,0.15)'
+            : 'rgba(161,98,7,0.2)',
+        boxShadow: hovered
+          ? '0 0 30px rgba(234,179,8,0.3), 0 0 60px rgba(234,179,8,0.1), inset 0 0 30px rgba(234,179,8,0.05)'
+          : '0 4px 20px rgba(0,0,0,0.2)',
       }}
     >
+      {/* Image or gradient placeholder */}
       <div
-        className="relative rounded-lg overflow-hidden border-2 transition-all duration-500"
-        style={{
-          borderColor: hovered
-            ? 'rgba(234,179,8,0.8)'
-            : isDark
-              ? 'rgba(234,179,8,0.15)'
-              : 'rgba(161,98,7,0.2)',
-          boxShadow: hovered
-            ? '0 0 30px rgba(234,179,8,0.3), 0 0 60px rgba(234,179,8,0.1), inset 0 0 30px rgba(234,179,8,0.05)'
-            : '0 4px 20px rgba(0,0,0,0.2)',
-        }}
+        className="aspect-3/4 w-full relative overflow-hidden"
+        style={{ background: imageUrl ? undefined : gradient }}
       >
-        {/* Placeholder image area */}
-        <div
-          className="aspect-[3/4] w-full"
-          style={{
-            background: gradient,
-          }}
-        >
-          {/* Overlay shimmer on hover */}
-          <div
-            className="absolute inset-0 transition-opacity duration-500"
-            style={{
-              opacity: hovered ? 1 : 0,
-              background:
-                'linear-gradient(105deg, transparent 40%, rgba(234,179,8,0.15) 45%, rgba(234,179,8,0.25) 50%, rgba(234,179,8,0.15) 55%, transparent 60%)',
-              backgroundSize: '200% 100%',
-              animation: hovered ? 'shimmer 2s ease-in-out infinite' : 'none',
-            }}
+        {imageUrl && (
+          <img
+            src={imageUrl}
+            alt={title}
+            className="w-full h-full object-cover"
+            loading="lazy"
           />
-          {/* "Coming soon" overlay */}
+        )}
+        {/* Overlay shimmer on hover */}
+        <div
+          className="absolute inset-0 transition-opacity duration-500"
+          style={{
+            opacity: hovered ? 1 : 0,
+            background:
+              'linear-gradient(105deg, transparent 40%, rgba(234,179,8,0.15) 45%, rgba(234,179,8,0.25) 50%, rgba(234,179,8,0.15) 55%, transparent 60%)',
+            backgroundSize: '200% 100%',
+            animation: hovered ? 'shimmer 2s ease-in-out infinite' : 'none',
+          }}
+        />
+        {/* Term badge */}
+        {term && term !== 'Unknown' && (
+          <div
+            className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-xs font-body tracking-wider"
+            style={{
+              background: 'rgba(0,0,0,0.6)',
+              backdropFilter: 'blur(6px)',
+              color: '#facc15',
+              border: '1px solid rgba(234,179,8,0.35)',
+            }}
+          >
+            {term}
+          </div>
+        )}
+        {/* "Preview" badge — only for gradient placeholders */}
+        {!imageUrl && (
           <div className="absolute inset-0 flex items-center justify-center">
             <div
               className="px-4 py-2 rounded-full text-sm font-body tracking-wider uppercase"
@@ -325,30 +429,99 @@ function SculptCard({
               Preview
             </div>
           </div>
-        </div>
-        {/* Card info */}
-        <div
-          className="p-4"
-          style={{
-            background: isDark
-              ? 'linear-gradient(180deg, rgba(26,26,36,0.95) 0%, rgba(13,13,20,0.98) 100%)'
-              : 'linear-gradient(180deg, rgba(253,248,240,0.95) 0%, rgba(245,234,214,0.98) 100%)',
-          }}
-        >
-          <h3
-            className="font-display text-lg tracking-wide"
-            style={{ color: isDark ? '#fef9c3' : '#713f12' }}
-          >
-            {title}
-          </h3>
-          <p
-            className="font-body text-sm mt-1"
-            style={{ color: isDark ? 'rgba(200,200,205,0.7)' : 'rgba(78,58,26,0.7)' }}
-          >
-            {subtitle}
-          </p>
-        </div>
+        )}
       </div>
+      {/* Card info */}
+      <div
+        className="p-4"
+        style={{
+          background: isDark
+            ? 'linear-gradient(180deg, rgba(26,26,36,0.95) 0%, rgba(13,13,20,0.98) 100%)'
+            : 'linear-gradient(180deg, rgba(253,248,240,0.95) 0%, rgba(245,234,214,0.98) 100%)',
+        }}
+      >
+        <h3
+          className="font-display text-lg tracking-wide truncate"
+          style={{ color: isDark ? '#fef9c3' : '#713f12' }}
+        >
+          {title}
+        </h3>
+        <p
+          className="font-body text-sm mt-1"
+          style={{ color: isDark ? 'rgba(200,200,205,0.7)' : 'rgba(78,58,26,0.7)' }}
+        >
+          {subtitle}
+        </p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      ref={ref}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative group cursor-pointer"
+      style={{
+        opacity: inView ? 1 : 0,
+        transform: inView ? 'translateY(0)' : 'translateY(30px)',
+        transition: `opacity 0.6s ease-out ${delay}s, transform 0.6s ease-out ${delay}s`,
+      }}
+    >
+      {href ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className="block no-underline">
+          {cardContent}
+        </a>
+      ) : (
+        cardContent
+      )}
+    </div>
+  );
+}
+
+/* --- Sculpt Skeleton Grid --- */
+function SculptSkeletonGrid({ isDark }: { isDark: boolean }) {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+      {Array.from({ length: 9 }).map((_, i) => (
+        <div
+          key={i}
+          className="relative rounded-lg overflow-hidden border-2"
+          style={{ borderColor: isDark ? 'rgba(234,179,8,0.1)' : 'rgba(161,98,7,0.1)' }}
+        >
+          <div
+            className="aspect-3/4 w-full"
+            style={{
+              background: isDark
+                ? 'linear-gradient(90deg, rgba(42,36,20,0.4) 0%, rgba(26,26,36,0.6) 50%, rgba(42,36,20,0.4) 100%)'
+                : 'linear-gradient(90deg, rgba(245,234,214,0.6) 0%, rgba(253,248,240,0.8) 50%, rgba(245,234,214,0.6) 100%)',
+              backgroundSize: '200% 100%',
+              animation: 'shimmer 1.8s ease-in-out infinite',
+            }}
+          />
+          <div
+            className="p-4"
+            style={{ background: isDark ? 'rgba(26,26,36,0.95)' : 'rgba(253,248,240,0.95)' }}
+          >
+            <div
+              className="h-4 rounded mb-2 w-3/4"
+              style={{
+                background: isDark ? 'rgba(234,179,8,0.1)' : 'rgba(161,98,7,0.1)',
+                backgroundSize: '200% 100%',
+                animation: 'shimmer 1.8s ease-in-out infinite',
+              }}
+            />
+            <div
+              className="h-3 rounded w-1/2"
+              style={{
+                background: isDark ? 'rgba(234,179,8,0.07)' : 'rgba(161,98,7,0.07)',
+                backgroundSize: '200% 100%',
+                animation: 'shimmer 1.8s ease-in-out infinite',
+              }}
+            />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -628,19 +801,64 @@ function TestimonialCard({
 /* --- Monthly Collection Card --- */
 function CollectionCard({
   title,
-  count,
   gradient,
   isDark,
   delay,
+  imageUrl,
+  href,
 }: {
   title: string;
-  count: string;
   gradient: string;
   isDark: boolean;
   delay: number;
+  imageUrl?: string;
+  href?: string;
 }) {
   const { ref, inView } = useInView(0.15);
   const [hovered, setHovered] = useState(false);
+
+  const inner = (
+    <div
+      className="relative rounded-xl overflow-hidden aspect-square"
+      style={{
+        border: `1px solid ${isDark ? 'rgba(234,179,8,0.2)' : 'rgba(161,98,7,0.15)'}`,
+        boxShadow: hovered
+          ? '0 0 30px rgba(234,179,8,0.2), 0 10px 40px rgba(0,0,0,0.3)'
+          : '0 4px 20px rgba(0,0,0,0.15)',
+      }}
+    >
+      {imageUrl ? (
+        <img src={imageUrl} alt={title} className="absolute inset-0 w-full h-full object-cover" />
+      ) : (
+        <div className="absolute inset-0" style={{ background: gradient }} />
+      )}
+      {/* Overlay */}
+      <div
+        className="absolute inset-0 flex flex-col items-end justify-end p-3 transition-all duration-500"
+        style={{
+          background: hovered
+            ? 'linear-gradient(to top, rgba(0,0,0,0.75) 0%, transparent 60%)'
+            : 'linear-gradient(to top, rgba(0,0,0,0.55) 0%, transparent 50%)',
+        }}
+      >
+        <div
+          className="font-display text-sm tracking-wider uppercase truncate w-full text-right"
+          style={{ color: '#fef9c3', textShadow: '0 2px 8px rgba(0,0,0,0.8)' }}
+        >
+          {title}
+        </div>
+      </div>
+      {/* Corner decorations on hover */}
+      {hovered && (
+        <>
+          <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2" style={{ borderColor: 'rgba(234,179,8,0.6)' }} />
+          <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2" style={{ borderColor: 'rgba(234,179,8,0.6)' }} />
+          <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2" style={{ borderColor: 'rgba(234,179,8,0.6)' }} />
+          <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2" style={{ borderColor: 'rgba(234,179,8,0.6)' }} />
+        </>
+      )}
+    </div>
+  );
 
   return (
     <div
@@ -650,71 +868,84 @@ function CollectionCard({
       className="relative cursor-pointer"
       style={{
         opacity: inView ? 1 : 0,
-        transform: inView
-          ? hovered
-            ? 'scale(1.03)'
-            : 'scale(1)'
-          : 'translateY(30px) scale(0.95)',
+        transform: inView ? (hovered ? 'scale(1.03)' : 'scale(1)') : 'translateY(30px) scale(0.95)',
+        transition: `all 0.6s ease-out ${inView ? '0s' : `${delay}s`}`,
+      }}
+    >
+      {href ? (
+        <a href={href} target="_blank" rel="noopener noreferrer" className="block no-underline">
+          {inner}
+        </a>
+      ) : (
+        inner
+      )}
+    </div>
+  );
+}
+
+/* --- Collaboration Mystery Card --- */
+function CollaborationCard({ isDark, delay }: { isDark: boolean; delay: number }) {
+  const { ref, inView } = useInView(0.15);
+  const [hovered, setHovered] = useState(false);
+
+  return (
+    <div
+      ref={ref}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative cursor-default"
+      style={{
+        opacity: inView ? 1 : 0,
+        transform: inView ? (hovered ? 'scale(1.03)' : 'scale(1)') : 'translateY(30px) scale(0.95)',
         transition: `all 0.6s ease-out ${inView ? '0s' : `${delay}s`}`,
       }}
     >
       <div
         className="relative rounded-xl overflow-hidden aspect-square"
         style={{
-          border: `1px solid ${isDark ? 'rgba(234,179,8,0.2)' : 'rgba(161,98,7,0.15)'}`,
+          border: `1px dashed ${isDark ? 'rgba(234,179,8,0.35)' : 'rgba(161,98,7,0.3)'}`,
           boxShadow: hovered
-            ? '0 0 30px rgba(234,179,8,0.2), 0 10px 40px rgba(0,0,0,0.3)'
+            ? '0 0 30px rgba(234,179,8,0.15), 0 10px 40px rgba(0,0,0,0.3)'
             : '0 4px 20px rgba(0,0,0,0.15)',
+          background: isDark
+            ? 'linear-gradient(135deg, rgba(26,26,36,0.9) 0%, rgba(42,36,20,0.6) 100%)'
+            : 'linear-gradient(135deg, rgba(253,248,240,0.9) 0%, rgba(254,249,195,0.4) 100%)',
         }}
       >
-        <div className="absolute inset-0" style={{ background: gradient }} />
-        {/* Reveal overlay */}
+        {/* Subtle grid pattern */}
         <div
-          className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 transition-all duration-500"
+          className="absolute inset-0"
           style={{
-            background: hovered ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.65)',
-            backdropFilter: 'blur(2px)',
+            backgroundImage: `radial-gradient(circle, ${isDark ? 'rgba(234,179,8,0.06)' : 'rgba(161,98,7,0.05)'} 1px, transparent 1px)`,
+            backgroundSize: '20px 20px',
           }}
-        >
+        />
+        {/* Content */}
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4">
           <div
-            className="font-display text-lg md:text-xl tracking-wider uppercase mb-2"
+            className="text-4xl font-display leading-none select-none"
             style={{
-              color: '#fef9c3',
-              textShadow: '0 2px 10px rgba(0,0,0,0.5)',
+              color: isDark ? 'rgba(234,179,8,0.5)' : 'rgba(161,98,7,0.4)',
+              textShadow: hovered ? '0 0 20px rgba(234,179,8,0.4)' : 'none',
+              transition: 'text-shadow 0.4s ease',
             }}
           >
-            {title}
+            ?
           </div>
           <div
-            className="font-body text-sm px-3 py-1 rounded-full"
-            style={{
-              background: 'rgba(234,179,8,0.15)',
-              color: '#facc15',
-              border: '1px solid rgba(234,179,8,0.3)',
-            }}
+            className="font-display text-xs tracking-[0.2em] uppercase text-center"
+            style={{ color: isDark ? 'rgba(234,179,8,0.6)' : 'rgba(161,98,7,0.55)' }}
           >
-            {count}
+            Collaboration
           </div>
         </div>
-        {/* Corner decorations */}
+        {/* Corner decorations on hover */}
         {hovered && (
           <>
-            <div
-              className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 transition-opacity duration-300"
-              style={{ borderColor: 'rgba(234,179,8,0.6)' }}
-            />
-            <div
-              className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 transition-opacity duration-300"
-              style={{ borderColor: 'rgba(234,179,8,0.6)' }}
-            />
-            <div
-              className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 transition-opacity duration-300"
-              style={{ borderColor: 'rgba(234,179,8,0.6)' }}
-            />
-            <div
-              className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 transition-opacity duration-300"
-              style={{ borderColor: 'rgba(234,179,8,0.6)' }}
-            />
+            <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2" style={{ borderColor: 'rgba(234,179,8,0.5)' }} />
+            <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2" style={{ borderColor: 'rgba(234,179,8,0.5)' }} />
+            <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2" style={{ borderColor: 'rgba(234,179,8,0.5)' }} />
+            <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2" style={{ borderColor: 'rgba(234,179,8,0.5)' }} />
           </>
         )}
       </div>
@@ -744,46 +975,7 @@ function NavBar({ isDark, toggle }: { isDark: boolean; toggle: () => void }) {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
         {/* Logo */}
-        <Link
-          to="/1"
-          className="font-display text-lg tracking-[0.3em] uppercase no-underline"
-          style={{
-            background: 'linear-gradient(135deg, #facc15 0%, #a16207 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-          }}
-        >
-          Bastet
-        </Link>
-
-        {/* Design nav links */}
-        <div className="hidden sm:flex items-center gap-1">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Link
-              key={n}
-              to={`/${n}`}
-              className="font-body text-xs tracking-wider px-3 py-1.5 rounded-md transition-colors duration-200 no-underline"
-              style={{
-                color:
-                  n === 1
-                    ? isDark
-                      ? '#facc15'
-                      : '#a16207'
-                    : isDark
-                      ? 'rgba(200,200,205,0.6)'
-                      : 'rgba(78,58,26,0.6)',
-                background:
-                  n === 1
-                    ? isDark
-                      ? 'rgba(234,179,8,0.1)'
-                      : 'rgba(161,98,7,0.08)'
-                    : 'transparent',
-              }}
-            >
-              Design {n}
-            </Link>
-          ))}
-        </div>
+        <img src="/logo.webp" alt="Bastet Figures" className="h-10 w-auto" />
 
         {/* Dark mode toggle */}
         <button
@@ -857,21 +1049,19 @@ function PatreonIcon({ color }: { color: string }) {
   );
 }
 
-function TwitterIcon({ color }: { color: string }) {
+
+function FacebookIcon({ color }: { color: string }) {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 4l11.733 16h4.267l-11.733 -16h-4.267z" />
-      <path d="M4 20l6.768 -6.768" />
-      <path d="M13.232 10.768l6.768 -6.768" />
+      <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
     </svg>
   );
 }
 
-function YoutubeIcon({ color }: { color: string }) {
+function DiscordIcon({ color }: { color: string }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M22.54 6.42a2.78 2.78 0 0 0-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 0 0-1.94 2A29 29 0 0 0 1 11.75a29 29 0 0 0 .46 5.33A2.78 2.78 0 0 0 3.4 19.13C5.12 19.56 12 19.56 12 19.56s6.88 0 8.6-.46a2.78 2.78 0 0 0 1.94-2 29 29 0 0 0 .46-5.25 29 29 0 0 0-.46-5.43z" />
-      <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" />
+    <svg width="20" height="20" viewBox="0 0 24 24" fill={color}>
+      <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
     </svg>
   );
 }
@@ -907,12 +1097,6 @@ const testimonials = [
   },
 ];
 
-const collections = [
-  { title: 'Pharaoh\'s Court', count: '6 Models', gradient: 'linear-gradient(135deg, #1a1a24 0%, #854d0e 60%, #eab308 100%)' },
-  { title: 'Temple Guards', count: '4 Models', gradient: 'linear-gradient(135deg, #2d2d3a 0%, #a16207 60%, #facc15 100%)' },
-  { title: 'Sacred Beasts', count: '5 Models', gradient: 'linear-gradient(135deg, #0d0d14 0%, #6e5124 60%, #fde047 100%)' },
-  { title: 'Ritual Objects', count: '3 Models', gradient: 'linear-gradient(135deg, #2e2210 0%, #ca8a04 50%, #fef08a 100%)' },
-];
 
 /* ──────────────────────────────────────────────
    MAIN COMPONENT
@@ -922,6 +1106,7 @@ export default function Design1() {
   const { isDark, toggle } = useDarkMode();
   const scrollY = useScrollY();
   const [mounted, setMounted] = useState(false);
+  const { products, byTerm, loading, error } = useGumroadProducts();
 
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 100);
@@ -942,6 +1127,7 @@ export default function Design1() {
         #f5ead6 40%,
         #e8d5b0 70%,
         #fdf8f0 100%)`;
+
 
   const headingColor = isDark ? '#fef9c3' : '#713f12';
   const subColor = isDark ? 'rgba(200,200,205,0.7)' : 'rgba(78,58,26,0.7)';
@@ -1031,25 +1217,58 @@ export default function Design1() {
             </div>
 
             {/* Main title */}
-            <h1
-              className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl tracking-[0.15em] uppercase leading-none"
+            <div
               style={{
-                background: isDark
-                  ? 'linear-gradient(180deg, #fef9c3 0%, #facc15 30%, #a16207 80%, #713f12 100%)'
-                  : 'linear-gradient(180deg, #713f12 0%, #a16207 30%, #ca8a04 60%, #eab308 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                textShadow: 'none',
-                filter: `drop-shadow(0 0 40px ${isDark ? 'rgba(234,179,8,0.15)' : 'rgba(161,98,7,0.1)'})`,
                 opacity: mounted ? 1 : 0,
                 transform: mounted ? 'translateY(0) scale(1)' : 'translateY(30px) scale(0.95)',
-                transition: 'all 1s ease-out 0.4s',
+                transition: 'opacity 1s ease-out 0.4s, transform 1s ease-out 0.4s',
+                display: 'inline-block',
+                position: 'relative',
               }}
             >
-              Bastet
-              <br />
-              Figures
-            </h1>
+              {/* Dark gradient layer */}
+              <h1
+                className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl tracking-[0.15em] uppercase leading-none"
+                style={{
+                  display: 'inline-block',
+                  background: 'linear-gradient(135deg, #fef9c3 0%, #facc15 30%, #a16207 80%, #713f12 100%)',
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                  color: 'transparent',
+                  textShadow: 'none',
+                  opacity: isDark ? 1 : 0,
+                  transition: 'opacity 0.4s ease',
+                }}
+                aria-hidden={!isDark}
+              >
+                Bastet
+                <br />
+                Figures
+              </h1>
+              {/* Light gradient layer — stacked absolutely */}
+              <h1
+                className="font-display text-5xl sm:text-7xl md:text-8xl lg:text-9xl tracking-[0.15em] uppercase leading-none"
+                style={{
+                  display: 'inline-block',
+                  position: 'absolute',
+                  inset: 0,
+                  background: 'linear-gradient(135deg, #713f12 0%, #a16207 30%, #ca8a04 60%, #eab308 100%)',
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  WebkitTextFillColor: 'transparent',
+                  color: 'transparent',
+                  textShadow: 'none',
+                  opacity: isDark ? 0 : 1,
+                  transition: 'opacity 0.4s ease',
+                }}
+                aria-hidden={isDark}
+              >
+                Bastet
+                <br />
+                Figures
+              </h1>
+            </div>
 
             {/* Subtitle */}
             <p
@@ -1144,18 +1363,58 @@ export default function Design1() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
-            {sculpts.map((s, i) => (
-              <SculptCard
-                key={s.title}
-                title={s.title}
-                subtitle={s.subtitle}
-                gradient={s.gradient}
-                isDark={isDark}
-                delay={i * 0.1}
-              />
-            ))}
-          </div>
+          {loading && <SculptSkeletonGrid isDark={isDark} />}
+
+          {!loading && error && (
+            <p
+              className="text-center font-body text-sm py-16"
+              style={{ color: isDark ? 'rgba(200,200,205,0.5)' : 'rgba(78,58,26,0.5)' }}
+            >
+              Could not load sculpts. Visit{' '}
+              <a
+                href="https://bastetfigures.gumroad.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: isDark ? '#facc15' : '#a16207' }}
+              >
+                our Gumroad page
+              </a>{' '}
+              to see our collection.
+            </p>
+          )}
+
+          {!loading && !error && products.length === 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+              {sculpts.map((s, i) => (
+                <SculptCard
+                  key={s.title}
+                  title={s.title}
+                  subtitle={s.subtitle}
+                  gradient={s.gradient}
+                  isDark={isDark}
+                  delay={i * 0.1}
+                />
+              ))}
+            </div>
+          )}
+
+          {!loading && !error && products.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
+              {products.map((p, i) => (
+                <SculptCard
+                  key={p.permalink}
+                  title={p.name}
+                  subtitle={`€${(p.price_cents / 100).toFixed(2)}`}
+                  gradient={sculpts[i % sculpts.length]?.gradient ?? 'linear-gradient(135deg, #1a1a24, #3a3a4a)'}
+                  imageUrl={p.thumbnail_url ?? undefined}
+                  href={p.url}
+                  term={p.term !== 'Unknown' ? p.term : undefined}
+                  isDark={isDark}
+                  delay={i * 0.1}
+                />
+              ))}
+            </div>
+          )}
         </Section>
 
         {/* ═══════════════ PRICING TIERS ═══════════════ */}
@@ -1169,7 +1428,7 @@ export default function Design1() {
               Choose Your Path
             </h2>
             <p className="font-body text-sm sm:text-base mt-4 max-w-xl mx-auto" style={{ color: subColor }}>
-              Three sacred tiers to match every devotion. All tiers include commercial-friendly licensing.
+              Two sacred tiers to match your devotion. Join the fellowship and receive new sculpts every month.
             </p>
             <div
               className="mx-auto mt-6 h-px w-24"
@@ -1179,120 +1438,117 @@ export default function Design1() {
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-4 lg:gap-6 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 max-w-3xl mx-auto">
             <PricingTier
-              name="Acolyte"
-              price="$10"
-              icon="&#9764;"
+              name="Sacred Feline"
+              price="€9"
+              icon="&#128008;"
               features={[
-                '3 STL files each month',
-                'High-detail sculpts',
-                'Multiple scale options',
-                'Access to monthly polls',
+                '6 Premium models Welcome Pack (rotative)',
+                '3 high-quality models monthly + extras',
+                'Partnership model included (if available)',
+                "Previous month's models included",
+                'Suggest & vote on next month\'s project',
+                '50% discount on all previously released models',
+                'Personal use only — no commercial rights',
                 'Discord community access',
               ]}
               isDark={isDark}
               delay={0}
             />
             <PricingTier
-              name="Priest"
-              price="$20"
-              icon="&#9765;"
+              name="Eye of Bastet"
+              price="€12"
+              icon="&#128065;"
               highlighted
               features={[
-                '8 STL files each month',
-                'Pre-supported files included',
-                'Multiple scale options',
-                'Early access to previews',
-                'Access to monthly polls',
-                'Priority Discord support',
-                'Back-catalog access (3 months)',
+                'Everything in Sacred Feline, plus:',
+                'Permission to sell physical prints',
+                'From 3rd consecutive month: request any previous model',
+                'Discord community access',
               ]}
               isDark={isDark}
               delay={0.1}
-            />
-            <PricingTier
-              name="Pharaoh"
-              price="$35"
-              icon="&#9768;"
-              features={[
-                'ALL STL files each month',
-                'Pre-supported files included',
-                'Exclusive Pharaoh-only sculpts',
-                'Full back-catalog access',
-                'Behind-the-scenes content',
-                'Vote on future sculpts',
-                'Name in credits',
-                'Early access to everything',
-              ]}
-              isDark={isDark}
-              delay={0.2}
             />
           </div>
         </Section>
 
         {/* ═══════════════ MONTHLY COLLECTION ═══════════════ */}
-        <Divider isDark={isDark} />
-        <Section className="py-16 md:py-24 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto" id="collection">
-          <div className="text-center mb-16">
-            <div
-              className="inline-block px-4 py-1.5 rounded-full text-xs font-body tracking-[0.3em] uppercase mb-4"
-              style={{
-                background: isDark ? 'rgba(234,179,8,0.1)' : 'rgba(161,98,7,0.08)',
-                color: isDark ? '#facc15' : '#a16207',
-                border: `1px solid ${isDark ? 'rgba(234,179,8,0.2)' : 'rgba(161,98,7,0.15)'}`,
-              }}
-            >
-              February 2026
-            </div>
-            <h2
-              className="font-display text-3xl sm:text-4xl md:text-5xl tracking-[0.15em] uppercase"
-              style={{ color: headingColor }}
-            >
-              This Month's Collection
-            </h2>
-            <p className="font-body text-sm sm:text-base mt-4 max-w-xl mx-auto" style={{ color: subColor }}>
-              A glimpse into the divine offerings awaiting you. Subscribe to unlock the full revelation.
-            </p>
-            <div
-              className="mx-auto mt-6 h-px w-24"
-              style={{
-                background: `linear-gradient(90deg, transparent, ${isDark ? 'rgba(234,179,8,0.4)' : 'rgba(161,98,7,0.3)'}, transparent)`,
-              }}
-            />
-          </div>
+        {(() => {
+          const PREV_MONTH = 'January';
+          const monthItems = byTerm[PREV_MONTH] ?? [];
+          if (loading || monthItems.length === 0) return null;
+          return (
+            <>
+              <Divider isDark={isDark} />
+              <Section className="py-16 md:py-24 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto" id="collection">
+                <div className="text-center mb-16">
+                  <div
+                    className="inline-block px-4 py-1.5 rounded-full text-xs font-body tracking-[0.3em] uppercase mb-10"
+                    style={{
+                      background: isDark ? 'rgba(234,179,8,0.1)' : 'rgba(161,98,7,0.08)',
+                      color: isDark ? '#facc15' : '#a16207',
+                      border: `1px solid ${isDark ? 'rgba(234,179,8,0.2)' : 'rgba(161,98,7,0.15)'}`,
+                    }}
+                  >
+                    {PREV_MONTH} 2026
+                  </div>
+                  <h2
+                    className="font-display text-3xl sm:text-4xl md:text-5xl tracking-[0.15em] uppercase"
+                    style={{ color: headingColor }}
+                  >
+                    Last Month's Collection
+                  </h2>
+                  <p className="font-body text-sm sm:text-base mt-4 max-w-xl mx-auto" style={{ color: subColor }}>
+                    A glimpse at {PREV_MONTH}'s divine offerings. Subscribe to unlock the full collection every month.
+                  </p>
+                  <div
+                    className="mx-auto mt-6 h-px w-24"
+                    style={{
+                      background: `linear-gradient(90deg, transparent, ${isDark ? 'rgba(234,179,8,0.4)' : 'rgba(161,98,7,0.3)'}, transparent)`,
+                    }}
+                  />
+                </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-            {collections.map((c, i) => (
-              <CollectionCard
-                key={c.title}
-                title={c.title}
-                count={c.count}
-                gradient={c.gradient}
-                isDark={isDark}
-                delay={i * 0.12}
-              />
-            ))}
-          </div>
+                <div className="flex flex-wrap justify-center gap-4 md:gap-6">
+                  {monthItems.map((p, i) => (
+                    <div key={p.permalink} className="w-[calc(50%-8px)] sm:w-[calc(33.333%-11px)] md:w-56">
+                      <CollectionCard
+                        title={p.name}
+                        gradient={sculpts[i % sculpts.length]?.gradient ?? 'linear-gradient(135deg, #1a1a24, #3a3a4a)'}
+                        imageUrl={p.thumbnail_url ?? undefined}
+                        href={p.url}
+                        isDark={isDark}
+                        delay={i * 0.08}
+                      />
+                    </div>
+                  ))}
+                  {/* Collaboration mystery card */}
+                  <div className="w-[calc(50%-8px)] sm:w-[calc(33.333%-11px)] md:w-56">
+                    <CollaborationCard isDark={isDark} delay={monthItems.length * 0.08} />
+                  </div>
+                </div>
 
-          {/* Total count banner */}
-          <div
-            className="mt-10 text-center p-6 rounded-xl"
-            style={{
-              background: isDark
-                ? 'linear-gradient(135deg, rgba(42,36,20,0.5) 0%, rgba(26,26,36,0.8) 100%)'
-                : 'linear-gradient(135deg, rgba(254,249,195,0.4) 0%, rgba(253,248,240,0.8) 100%)',
-              border: `1px solid ${isDark ? 'rgba(234,179,8,0.15)' : 'rgba(161,98,7,0.1)'}`,
-            }}
-          >
-            <div className="font-display text-lg tracking-wider uppercase" style={{ color: headingColor }}>
-              18 Models Total
-            </div>
-            <div className="font-body text-sm mt-1" style={{ color: subColor }}>
-              Including 3 Pharaoh-exclusive sculpts and full pre-supports
-            </div>
-          </div>
-        </Section>
+                <div
+                  className="mt-10 text-center p-6 rounded-xl"
+                  style={{
+                    background: isDark
+                      ? 'linear-gradient(135deg, rgba(42,36,20,0.5) 0%, rgba(26,26,36,0.8) 100%)'
+                      : 'linear-gradient(135deg, rgba(254,249,195,0.4) 0%, rgba(253,248,240,0.8) 100%)',
+                    border: `1px solid ${isDark ? 'rgba(234,179,8,0.15)' : 'rgba(161,98,7,0.1)'}`,
+                  }}
+                >
+                  <div className="font-display text-lg tracking-wider uppercase" style={{ color: headingColor }}>
+                    {monthItems.length} {monthItems.length === 1 ? 'Model' : 'Models'} in {PREV_MONTH}
+                  </div>
+                  <div className="font-body text-sm mt-1" style={{ color: subColor }}>
+                    All pre-supported and ready to print
+                  </div>
+                </div>
+              </Section>
+            </>
+          );
+        })()}
 
         {/* ═══════════════ TESTIMONIALS ═══════════════ */}
         <Divider isDark={isDark} />
@@ -1305,7 +1561,7 @@ export default function Design1() {
               Words of the Faithful
             </h2>
             <p className="font-body text-sm sm:text-base mt-4 max-w-xl mx-auto" style={{ color: subColor }}>
-              Join thousands of printers and painters who have made Bastet Figures their monthly ritual.
+              Join a community of printers and painters who have made Bastet Figures their monthly ritual.
             </p>
             <div
               className="mx-auto mt-6 h-px w-24"
@@ -1360,10 +1616,12 @@ export default function Design1() {
               className="font-body text-sm sm:text-base mt-4 mb-8 max-w-lg mx-auto relative z-10"
               style={{ color: subColor }}
             >
-              New collections drop on the 1st of every month. Subscribe today and receive instant access to this month's divine offerings.
+              New collections drop by the end of every month. Subscribe today and receive instant access to previous month's divine offerings.
             </p>
             <a
-              href="#pricing"
+              href="https://www.patreon.com/cw/bastetfigures"
+              target="_blank"
+              rel="noopener noreferrer"
               className="relative z-10 inline-block font-display text-sm tracking-[0.3em] uppercase px-10 py-4 rounded-lg no-underline transition-all duration-300"
               style={{
                 background: 'linear-gradient(135deg, #a16207 0%, #eab308 50%, #a16207 100%)',
@@ -1402,7 +1660,7 @@ export default function Design1() {
                   Bastet
                 </div>
                 <p className="font-body text-sm leading-relaxed" style={{ color: subColor }}>
-                  Premium mythological 3D sculpts for the discerning collector and resin printer.
+                  Premium 3D sculpts for the discerning collector and resin printer.
                 </p>
               </div>
 
@@ -1434,40 +1692,20 @@ export default function Design1() {
                   className="font-display text-sm tracking-[0.2em] uppercase mb-4"
                   style={{ color: headingColor }}
                 >
-                  Designs
-                </h4>
-                <ul className="space-y-2">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <li key={n}>
-                      <Link
-                        to={`/${n}`}
-                        className="font-body text-sm transition-colors duration-200 no-underline"
-                        style={{ color: subColor }}
-                      >
-                        Design {n}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h4
-                  className="font-display text-sm tracking-[0.2em] uppercase mb-4"
-                  style={{ color: headingColor }}
-                >
                   Connect
                 </h4>
                 <div className="flex gap-4 mt-2">
                   {[
-                    { Icon: PatreonIcon, label: 'Patreon' },
-                    { Icon: InstagramIcon, label: 'Instagram' },
-                    { Icon: TwitterIcon, label: 'X / Twitter' },
-                    { Icon: YoutubeIcon, label: 'YouTube' },
-                  ].map(({ Icon, label }) => (
+                    { Icon: PatreonIcon, label: 'Patreon', href: 'https://www.patreon.com/cw/bastetfigures' },
+                    { Icon: InstagramIcon, label: 'Instagram', href: 'https://www.instagram.com/bastetfigures' },
+                    { Icon: FacebookIcon, label: 'Facebook', href: 'https://www.facebook.com/bastetfigures' },
+                    { Icon: DiscordIcon, label: 'Discord', href: 'https://discord.com/invite/cY5DCjfKq5' },
+                  ].map(({ Icon, label, href }) => (
                     <a
                       key={label}
-                      href="#"
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       aria-label={label}
                       className="w-9 h-9 rounded-lg flex items-center justify-center transition-all duration-200"
                       style={{
@@ -1497,40 +1735,6 @@ export default function Design1() {
           </div>
         </footer>
 
-        {/* Mobile design nav - bottom bar for smaller screens */}
-        <div
-          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 sm:hidden flex items-center gap-1 px-2 py-1.5 rounded-full"
-          style={{
-            background: isDark ? 'rgba(13,13,20,0.92)' : 'rgba(253,248,240,0.92)',
-            backdropFilter: 'blur(12px)',
-            border: `1px solid ${isDark ? 'rgba(234,179,8,0.15)' : 'rgba(161,98,7,0.1)'}`,
-            boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
-          }}
-        >
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Link
-              key={n}
-              to={`/${n}`}
-              className="w-8 h-8 rounded-full flex items-center justify-center font-body text-xs no-underline transition-colors duration-200"
-              style={{
-                color:
-                  n === 1
-                    ? isDark
-                      ? '#0d0d14'
-                      : '#fdf8f0'
-                    : isDark
-                      ? 'rgba(200,200,205,0.6)'
-                      : 'rgba(78,58,26,0.6)',
-                background:
-                  n === 1
-                    ? 'linear-gradient(135deg, #a16207, #eab308)'
-                    : 'transparent',
-              }}
-            >
-              {n}
-            </Link>
-          ))}
-        </div>
       </div>
     </>
   );
