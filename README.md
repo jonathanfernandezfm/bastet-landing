@@ -1,73 +1,54 @@
-# React + TypeScript + Vite
+# Bastet Figures landing page
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+![Landing page](https://img.shields.io/badge/Landing_page-1f6feb?style=flat-square)
+![2026](https://img.shields.io/badge/2026-6e7781?style=flat-square)
 
-Currently, two official plugins are available:
+The marketing site for Bastet Figures, a brand that sells 3D STL sculpts for resin printing. It was built for the client and introduces the monthly subscription, the store and the latest releases.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## What it does
 
-## React Compiler
+- Presents the brand in a single page with an Egyptian look: gold columns, light rays and floating particles.
+- Pulls the latest products live from the brand's Gumroad store and shows them in a gallery, with a skeleton grid while they load.
+- Groups releases by the month named in each product description, for a monthly collection section.
+- Shows the two subscription tiers, Sacred Feline at 9 euros and Eye of Bastet at 12 euros a month, with what each one includes.
+- Links to the Patreon, Gumroad, Discord, Instagram and Facebook pages.
+- Switches between light and dark themes, remembers the choice, and defaults to the visitor's system setting.
+- Ships SEO basics: page title and description, canonical URL, Open Graph and Twitter tags, structured data for the organization and both tiers, a sitemap and `robots.txt`.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## How it was built
 
-## Expanding the ESLint configuration
+| Layer | Choice |
+| --- | --- |
+| Framework | React 19, TypeScript, Vite 7 |
+| Rendering | `vite-react-ssg`, pre-rendered to static HTML at build time |
+| Styling | Tailwind CSS 4 with inline keyframe animations |
+| Data | Gumroad's public product search endpoint, read in the browser |
+| Hosting | Docker image: Node build stage, then nginx |
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+The page is pre-rendered so search engines get the full content, while the product gallery is fetched in the browser. The fetch tries Gumroad directly first and falls back to a CORS proxy if the direct request fails. The nginx config adds gzip, basic security headers and a one-year cache for the hashed asset files.
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/pages/        the landing page
+src/hooks/        dark mode hook
+src/components/   loading fallback
+public/           images, sitemap, robots.txt
+Dockerfile        build and nginx serve
+nginx.conf        compression, headers, caching
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Run it locally
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+pnpm install
+pnpm dev
 ```
+
+Then open http://localhost:4000. To build the static site, run `pnpm build`. To build the container, run `docker build -t bastet-landing .`.
+
+## Credits
+
+Built by Jonathan Fernández for Bastet Figures.
+
+## Related
+
+- [bastet-figures](https://github.com/jonathanfernandezfm/bastet-figures), an earlier Astro mockup of the brand site.
